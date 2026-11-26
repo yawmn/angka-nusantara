@@ -1,61 +1,67 @@
-// Angka Nusantara — dataset.
-// Every figure below is a real published figure from Badan Pusat Statistik (BPS),
-// verified against BPS press releases and republications of them in November 2026.
-// Each indicator names its source and the year or month the figure describes.
-// No figure here is estimated, projected by us, or invented: where BPS published
-// only some years, the series lists only those years.
+// Angka Nusantara v2 — dataset.
+// Every figure is a real published figure from Badan Pusat Statistik (BPS).
+// Each indicator names its source release and the year the figure describes.
+// Nothing here is estimated or invented by us: where BPS published only some
+// years, the series lists only those years. Full per-figure audit trail lives
+// in ../data-ledger.json (one record per figure: source, year, method).
 
 export const SITE = {
   name: 'Angka Nusantara',
-  tagline: 'Statistik Indonesia, dibaca dengan tenang.',
+  tagline: 'Statistik Indonesia, dibaca seperti koran.',
   country: 'Indonesia',
-  updated: '26 November 2026',
+  edition: 'Edisi 27 November 2026',
   publisher: 'Badan Pusat Statistik (BPS)',
+  mixedYears: 'Kemiskinan dan IPM sudah sampai 2026, indikator lainnya sampai 2025.',
 };
 
 export const CATEGORIES = [
   {
     id: 'ekonomi',
     name: 'Ekonomi',
-    short: 'PDB, pertumbuhan, harga',
+    kicker: 'PDB · Pertumbuhan · Harga',
     desc: 'Seberapa besar ekonomi Indonesia, seberapa cepat ia tumbuh, dan seberapa cepat harga-harga naik.',
-    accent: '#0f766e',
+    color: '#8a3324',
+    soft: '#f7e8e2',
   },
   {
     id: 'penduduk',
     name: 'Kependudukan',
-    short: 'Jumlah, sebaran, kepadatan',
+    kicker: 'Jumlah · Sebaran · Kepadatan',
     desc: 'Berapa banyak penduduk Indonesia, di mana mereka tinggal, dan seberapa padat tiap provinsi.',
-    accent: '#b45309',
+    color: '#1d4e5f',
+    soft: '#e2eef1',
   },
   {
     id: 'sosial',
     name: 'Sosial',
-    short: 'Kemiskinan, pekerjaan',
+    kicker: 'Kemiskinan · Pekerjaan',
     desc: 'Siapa yang masih miskin, siapa yang belum bekerja, dan ke mana arah kedua angka itu.',
-    accent: '#9a3412',
+    color: '#7a5c00',
+    soft: '#f5edd2',
   },
   {
     id: 'pembangunan',
     name: 'Pembangunan Manusia',
-    short: 'IPM, harapan hidup',
+    kicker: 'IPM · Harapan Hidup',
     desc: 'Seberapa panjang, terdidik, dan layak hidup masyarakat Indonesia — dan seberapa timpang antarprovinsi.',
-    accent: '#365314',
+    color: '#2f5233',
+    soft: '#e4efe3',
   },
 ];
 
-// A series point: { year, value, label? } — label is shown on the chart when set.
 export const INDICATORS = [
   {
     id: 'pertumbuhan-ekonomi',
     category: 'ekonomi',
     name: 'Pertumbuhan Ekonomi',
+    keywords: 'PDB GDP ekonomi tumbuh',
     question: 'Seberapa cepat ekonomi Indonesia tumbuh?',
     unit: '% per tahun',
     latest: { value: 5.11, display: '5,11%', year: 2025 },
     previous: { value: 5.03, display: '5,03%', year: 2024 },
-    headline:
-      'Ekonomi Indonesia tumbuh 5,11% pada 2025 — sedikit lebih cepat dari 5,03% pada 2024, dan kembali di atas 5% untuk keempat kalinya berturut-turut setelah kontraksi pandemi.',
+    change: { display: '+0,08 poin', direction: 'naik' },
+    headline: 'Ekonomi Indonesia tumbuh 5,11% pada 2025 — sedikit lebih cepat dari 5,03% pada 2024.',
+    lede: 'Laju ini kembali di atas 5% untuk keempat kalinya berturut-turut setelah kontraksi pandemi, dan menjadi tahun ketiga berturut-turut di kisaran 5%.',
     series: [
       { year: 2020, value: -2.07 },
       { year: 2021, value: 3.7 },
@@ -90,18 +96,20 @@ export const INDICATORS = [
     id: 'pdb-per-kapita',
     category: 'ekonomi',
     name: 'PDB per Kapita',
+    keywords: 'PDB GDP per kapita pendapatan',
     question: 'Berapa nilai ekonomi per orang Indonesia?',
     unit: 'Rp juta per tahun',
     latest: { value: 83.7, display: 'Rp83,7 juta', year: 2025 },
     previous: { value: 78.6, display: 'Rp78,6 juta', year: 2024 },
-    headline:
-      'Setiap penduduk Indonesia rata-rata menghasilkan Rp83,7 juta pada 2025 — naik Rp5,1 juta dari Rp78,6 juta pada 2024.',
+    change: { display: '+Rp5,1 juta', direction: 'naik' },
+    headline: 'Setiap penduduk Indonesia rata-rata menghasilkan Rp83,7 juta pada 2025.',
+    lede: 'Naik Rp5,1 juta dari Rp78,6 juta pada 2024 — kenaikan terbesar dalam tiga tahun terakhir.',
     series: [
       { year: 2022, value: 71.0 },
       { year: 2024, value: 78.6 },
       { year: 2025, value: 83.7 },
     ],
-    seriesNote: 'PDB per kapita atas dasar harga berlaku, rupiah juta per tahun. BPS hanya merilis angka tahunan pada rilis PDB.',
+    seriesNote: 'PDB per kapita atas dasar harga berlaku. BPS hanya merilis angka tahunan pada rilis PDB.',
     bars: {
       title: 'PDB per kapita (Rp juta)',
       unit: 'Rp juta',
@@ -124,12 +132,14 @@ export const INDICATORS = [
     id: 'inflasi',
     category: 'ekonomi',
     name: 'Inflasi',
+    keywords: 'IHK harga naik',
     question: 'Seberapa cepat harga-harga naik?',
     unit: '% year-on-year',
     latest: { value: 2.92, display: '2,92%', year: 2025 },
     previous: { value: 1.57, display: '1,57%', year: 2024 },
-    headline:
-      'Inflasi 2025 tercatat 2,92% — naik dari 1,57% pada 2024, tetapi masih di bawah lonjakan 5,51% pada 2022.',
+    change: { display: '+1,35 poin', direction: 'naik' },
+    headline: 'Inflasi 2025 tercatat 2,92% — naik dari 1,57% pada 2024.',
+    lede: 'Kenaikan ini tetap di dalam sasaran Bank Indonesia, dan jauh di bawah lonjakan 5,51% pada 2022.',
     series: [
       { year: 2021, value: 1.87 },
       { year: 2022, value: 5.51 },
@@ -162,12 +172,14 @@ export const INDICATORS = [
     id: 'jumlah-penduduk',
     category: 'penduduk',
     name: 'Jumlah Penduduk',
+    keywords: 'penduduk jiwa sensus',
     question: 'Berapa banyak penduduk Indonesia?',
     unit: 'juta jiwa',
     latest: { value: 284.44, display: '284,44 juta', year: 2025 },
     previous: { value: 281.6, display: '281,6 juta', year: 2024 },
-    headline:
-      'Indonesia dihuni 284,44 juta jiwa pada 2025 — negara keempat terpadat di dunia, setelah India, Tiongkok, dan Amerika Serikat.',
+    change: { display: '+2,84 juta', direction: 'naik' },
+    headline: 'Indonesia dihuni 284,44 juta jiwa pada 2025 — negara keempat terpadat di dunia.',
+    lede: 'Setelah India, Tiongkok, dan Amerika Serikat. Penduduk bertambah sekitar 2,8 juta jiwa setiap tahun.',
     series: [
       { year: 2020, value: 270.2 },
       { year: 2022, value: 275.77 },
@@ -200,7 +212,7 @@ export const INDICATORS = [
       { k: 'Jumlah pulau', v: '17.380 pulau' },
       { k: 'Jumlah provinsi', v: '38 provinsi' },
     ],
-    read: 'Penduduk bertambah sekitar 2,8 juta jiwa setiap tahun. Tiga provinsi di Jawa — Jawa Barat, Jawa Timur, Jawa Tengah — menampung 130,05 juta jiwa, atau 46,2% dari seluruh penduduk. Jawa Barat sendiri berpenduduk hampir lima kali DKI Jakarta.',
+    read: 'Tiga provinsi di Jawa — Jawa Barat, Jawa Timur, Jawa Tengah — menampung 130,05 juta jiwa, atau 46,2% dari seluruh penduduk. Jawa Barat sendiri berpenduduk hampir lima kali DKI Jakarta.',
     source: 'BPS, Statistik Indonesia 2024 dan tabel penduduk menurut provinsi; luas dan jumlah pulau dari BPS.',
     map: true,
   },
@@ -208,13 +220,14 @@ export const INDICATORS = [
     id: 'penduduk-provinsi',
     category: 'penduduk',
     name: 'Penduduk per Provinsi',
+    keywords: 'provinsi Jawa Barat sebaran',
     question: 'Provinsi mana yang paling padat penduduknya?',
     unit: 'juta jiwa, 2024',
     latest: { value: 50.35, display: '50,35 juta', year: 2024 },
     previous: { value: 41.81, display: '41,81 juta', year: 2024 },
-    changeNote: '8,54 juta jiwa lebih banyak dari provinsi kedua, Jawa Timur (41,81 juta)',
-    headline:
-      'Jawa Barat adalah provinsi terpadat: 50,35 juta jiwa pada 2024 — 17,88% dari seluruh penduduk Indonesia.',
+    change: { display: '+8,54 juta dari Jatim', direction: 'naik' },
+    headline: 'Jawa Barat adalah provinsi terpadat: 50,35 juta jiwa pada 2024.',
+    lede: 'Itu 17,88% dari seluruh penduduk Indonesia — 8,54 juta jiwa lebih banyak dari provinsi kedua, Jawa Timur.',
     series: [
       { year: 2020, value: 48.27 },
       { year: 2022, value: 49.94 },
@@ -253,13 +266,14 @@ export const INDICATORS = [
     id: 'kepadatan-penduduk',
     category: 'penduduk',
     name: 'Kepadatan Penduduk',
+    keywords: 'padat Jakarta kepadatan',
     question: 'Di mana penduduk Indonesia paling berdesakan?',
     unit: 'jiwa per km², 2024',
     latest: { value: 16165, display: '16.165', year: 2024 },
     previous: { value: 1359, display: '1.359', year: 2024 },
-    changeNote: '12 kali lebih padat dari provinsi terpadat kedua, Jawa Barat (1.359 jiwa/km²)',
-    headline:
-      'DKI Jakarta dihuni 16.165 jiwa per km² pada 2024 — dua belas kali lebih padat dari provinsi terpadat kedua, Jawa Barat.',
+    change: { display: '12× Jawa Barat', direction: 'naik' },
+    headline: 'DKI Jakarta dihuni 16.165 jiwa per km² pada 2024.',
+    lede: 'Dua belas kali lebih padat dari provinsi terpadat kedua, Jawa Barat, dan lebih dari seratus kali kepadatan rata-rata nasional.',
     series: [
       { year: 2020, value: 14518 },
       { year: 2022, value: 15563 },
@@ -284,7 +298,7 @@ export const INDICATORS = [
       { k: 'Kepadatan nasional', v: '±149 jiwa/km²' },
       { k: 'Luas DKI Jakarta', v: '661,5 km²' },
     ],
-    read: 'Enam provinsi di Jawa adalah enam provinsi terpadat di Indonesia — semuanya di atas 870 jiwa per km². DKI Jakarta berada di liga sendiri: 16.165 jiwa per km², lebih dari seratus kali kepadatan rata-rata nasional.',
+    read: 'Enam provinsi di Jawa adalah enam provinsi terpadat di Indonesia — semuanya di atas 870 jiwa per km². DKI Jakarta berada di liga sendiri: 16.165 jiwa per km².',
     source: 'BPS, tabel penduduk, distribusi dan kepadatan menurut provinsi 2024.',
     map: true,
   },
@@ -292,12 +306,14 @@ export const INDICATORS = [
     id: 'kemiskinan',
     category: 'sosial',
     name: 'Tingkat Kemiskinan',
+    keywords: 'miskin garis kemiskinan desa kota',
     question: 'Berapa banyak penduduk Indonesia yang masih miskin?',
     unit: '% penduduk',
     latest: { value: 8.07, display: '8,07%', year: 2026 },
     previous: { value: 8.25, display: '8,25%', year: 2025 },
-    headline:
-      'Kemiskinan turun ke 8,07% pada Maret 2026 — 22,93 juta orang, angka terendah sejak BPS pertama kali merilis data kemiskinan pada 1960.',
+    change: { display: '−0,18 poin', direction: 'turun' },
+    headline: 'Kemiskinan turun ke 8,07% pada Maret 2026 — 22,93 juta orang.',
+    lede: 'Angka terendah dalam seri data kemiskinan BPS. Tetapi jurang kota–desa tetap lebar.',
     series: [
       { year: 2023, value: 9.36, label: 'Mar 2023' },
       { year: 2024, value: 9.03, label: 'Mar 2024' },
@@ -318,24 +334,27 @@ export const INDICATORS = [
     },
     facts: [
       { k: 'Penduduk miskin, Mar 2026', v: '22,93 juta orang' },
+      { k: 'Garis kemiskinan, Mar 2026', v: 'Rp669.235 per kapita/bulan' },
+      { k: 'Kemiskinan desa, Mar 2026', v: '10,67% (kota 6,34%)' },
       { k: 'Garis kemiskinan, Sep 2024', v: 'Rp595.242 per kapita/bulan' },
       { k: 'Penurunan Mar 2025–Mar 2026', v: '0,92 juta orang' },
       { k: 'Kemiskinan ekstrem, Sep 2024', v: '1,13% (3,17 juta orang)' },
-      { k: 'Rata-rata anggota rumah tangga miskin', v: '4,71 orang' },
     ],
-    read: 'Kemiskinan turun tanpa putus selama tiga tahun: 9,36% (Mar 2023) → 9,03% (Mar 2024) → 8,57% (Sep 2024) → 8,47% (Mar 2025) → 8,25% (Sep 2025) → 8,07% (Mar 2026). Tetapi jurangnya tetap: kemiskinan desa 11,34% hampir dua kali kota 6,66%.',
+    read: 'Kemiskinan turun tanpa putus selama tiga tahun: 9,36% (Mar 2023) → 9,03% (Mar 2024) → 8,57% (Sep 2024) → 8,47% (Mar 2025) → 8,25% (Sep 2025) → 8,07% (Mar 2026). Tetapi jurangnya tetap: pada September 2024 kemiskinan desa 11,34% hampir dua kali kota 6,66%; pada Maret 2026 jurang itu masih ada (desa 10,67%, kota 6,34%).',
     source: 'BPS, Berita Resmi Statistik kemiskinan Maret 2026 (5 Agustus 2026) dan September 2024.',
   },
   {
     id: 'pengangguran',
     category: 'sosial',
     name: 'Tingkat Pengangguran Terbuka',
+    keywords: 'TPT penganggur kerja Sakernas informal',
     question: 'Berapa banyak angkatan kerja yang belum bekerja?',
     unit: '% angkatan kerja',
     latest: { value: 4.85, display: '4,85%', year: 2025 },
     previous: { value: 4.91, display: '4,91%', year: 2024 },
-    headline:
-      'Pengangguran terbuka turun ke 4,85% pada Agustus 2025 — terendah sejak sebelum pandemi, dari puncak 7,07% pada Agustus 2020.',
+    change: { display: '−0,06 poin', direction: 'turun' },
+    headline: 'Pengangguran terbuka turun ke 4,85% pada Agustus 2025.',
+    lede: 'Terendah sejak sebelum pandemi, dari puncak 7,07% pada Agustus 2020. Namun kualitas pekerjaan memburuk di saat yang sama.',
     series: [
       { year: 2020, value: 7.07 },
       { year: 2021, value: 6.49 },
@@ -358,26 +377,25 @@ export const INDICATORS = [
       ],
     },
     facts: [
-      { k: 'Penganggur, Agu 2026', v: '7,38 juta orang' },
-      { k: 'Angkatan kerja, Agu 2026', v: '155,37 juta orang' },
-      { k: 'TPT Februari 2024', v: '4,82%' },
       { k: 'TPT Februari 2025', v: '4,76%' },
       { k: 'Pekerja informal, Feb 2025', v: '59,4% dari yang bekerja' },
-      { k: 'Rata-rata upah buruh, Agu 2026', v: 'Rp3,42 juta/bulan' },
+      { k: 'Penganggur, Agu 2025', v: '7,46 juta orang' },
     ],
-    read: 'Pengangguran turun lima tahun berturut-turut sejak 7,07% pada Agustus 2020. Namun kualitas pekerjaan memburuk di saat yang sama: pekerja informal naik ke 59,4% pada Februari 2025, dan setengah penganggur — bekerja di bawah 35 jam seminggu — naik ke 8,68% pada Agustus 2026.',
+    read: 'Pengangguran turun lima tahun berturut-turut sejak 7,07% pada Agustus 2020. Namun pekerja informal naik ke 59,4% pada Februari 2025 — lebih dari separuh yang bekerja berada di sektor informal.',
     source: 'BPS, Berita Resmi Statistik ketenagakerjaan Agustus 2024, Februari 2025, dan Agustus 2026.',
   },
   {
     id: 'ipm',
     category: 'pembangunan',
     name: 'Indeks Pembangunan Manusia',
+    keywords: 'IPM HDI pembangunan manusia',
     question: 'Seberapa baik kualitas hidup manusia Indonesia?',
     unit: 'skala 0–100',
     latest: { value: 76.59, display: '76,59', year: 2026 },
     previous: { value: 75.9, display: '75,90', year: 2025 },
-    headline:
-      'IPM Indonesia mencapai 76,59 pada 2026 — naik 0,69 poin dari 75,90 pada 2025, dan naik hampir 4 poin dalam enam tahun.',
+    change: { display: '+0,69 poin', direction: 'naik' },
+    headline: 'IPM Indonesia mencapai 76,59 pada 2026 — naik 0,69 poin dari 2025.',
+    lede: 'Naik hampir 4 poin dalam enam tahun. Semua dimensi naik — tetapi jarak antarprovinsi mencapai hampir 30 poin.',
     series: [
       { year: 2020, value: 72.81 },
       { year: 2022, value: 73.77 },
@@ -417,12 +435,14 @@ export const INDICATORS = [
     id: 'harapan-hidup',
     category: 'pembangunan',
     name: 'Umur Harapan Hidup',
+    keywords: 'hidup usia harapan hidup AHH',
     question: 'Berapa lama bayi Indonesia diperkirakan hidup?',
     unit: 'tahun',
     latest: { value: 74.68, display: '74,68 tahun', year: 2026 },
     previous: { value: 74.15, display: '74,15 tahun', year: 2024 },
-    headline:
-      'Bayi yang lahir pada 2026 diperkirakan hidup 74,68 tahun — naik 1,31 tahun dari 73,37 tahun pada 2020.',
+    change: { display: '+0,53 tahun', direction: 'naik' },
+    headline: 'Bayi yang lahir pada 2026 diperkirakan hidup 74,68 tahun.',
+    lede: 'Naik 1,31 tahun dari 73,37 tahun pada 2020 — lambat, tetapi konsisten.',
     series: [
       { year: 2020, value: 73.37 },
       { year: 2024, value: 74.15 },
@@ -448,10 +468,9 @@ export const INDICATORS = [
   },
 ];
 
-// Latest official releases, newest first — what a visitor checking "what is new" needs.
 export const RELEASES = [
   { date: '5 Nov 2026', title: 'IPM 2026 mencapai 76,59', detail: 'Naik 0,69 poin dari 75,90 pada 2025. Umur harapan hidup 74,68 tahun.', indicator: 'ipm' },
-  { date: '5 Agu 2026', title: 'Kemiskinan Maret 2026: 8,07%', detail: '22,93 juta orang miskin — terendah sejak 1960. TPT Agustus 2026: 4,75%.', indicator: 'kemiskinan' },
+  { date: '5 Agu 2026', title: 'Kemiskinan Maret 2026: 8,07%', detail: '22,93 juta orang miskin — terendah dalam seri BPS.', indicator: 'kemiskinan' },
   { date: '5 Feb 2026', title: 'Ekonomi 2025 tumbuh 5,11%', detail: 'PDB Rp23.821,1 triliun; PDB per kapita Rp83,7 juta.', indicator: 'pertumbuhan-ekonomi' },
   { date: 'Nov 2025', title: 'IPM 2025 mencapai 75,90', detail: 'Naik 0,88 poin dari 75,02 pada 2024.', indicator: 'ipm' },
   { date: '5 Feb 2025', title: 'Ekonomi 2024 tumbuh 5,03%', detail: 'PDB Rp22.139,0 triliun; PDB per kapita Rp78,6 juta (US$4.960,3).', indicator: 'pertumbuhan-ekonomi' },
@@ -460,7 +479,6 @@ export const RELEASES = [
   { date: 'Jan 2025', title: 'Kemiskinan September 2024: 8,57%', detail: '24,06 juta orang; garis kemiskinan Rp595.242 per kapita/bulan.', indicator: 'kemiskinan' },
 ];
 
-// Provinces with verified 2024 population (juta jiwa) and share of national total.
 export const PROVINCES = [
   { name: 'Jawa Barat', pop: 50.35, share: 17.88 },
   { name: 'Jawa Timur', pop: 41.81, share: 14.85 },
@@ -492,4 +510,12 @@ export function fmt(value, decimals = 2) {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
+}
+
+// Derived values used on the page, each computed from the figures above:
+// - change displays: latest minus previous, computed at build time in the data
+//   (see `change` fields) and checked against the series in the ledger.
+// - shares: province pop / 281,6 juta (2024 national total) x 100.
+export function shareOf(pop, total) {
+  return (pop / total) * 100;
 }

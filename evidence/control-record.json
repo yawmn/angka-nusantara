@@ -1,0 +1,371 @@
+{
+  "console": {
+    "#/": {
+      "errors": [],
+      "warnings": [],
+      "h1": "Seberapa cepat ekonomi Indonesia tumbuh?"
+    },
+    "#/jelajah": {
+      "errors": [],
+      "warnings": [],
+      "h1": "Sepuluh indikator, empat kategori"
+    },
+    "#/kategori/ekonomi": {
+      "errors": [],
+      "warnings": [],
+      "h1": "Ekonomi"
+    },
+    "#/indikator/kemiskinan": {
+      "errors": [],
+      "warnings": [],
+      "h1": "Berapa banyak penduduk Indonesia yang masih miskin?"
+    },
+    "#/indikator/jumlah-penduduk": {
+      "errors": [],
+      "warnings": [],
+      "h1": "Berapa banyak penduduk Indonesia?"
+    },
+    "#/bandingkan": {
+      "errors": [],
+      "warnings": [],
+      "h1": "Dua indikator, berdampingan"
+    },
+    "#/tentang": {
+      "errors": [],
+      "warnings": [],
+      "h1": "Tentang Angka Nusantara"
+    },
+    "#/tidak-ada": {
+      "errors": [],
+      "warnings": [],
+      "h1": "Halaman tidak ditemukan"
+    },
+    "mobile-390": {
+      "errors": [],
+      "warnings": []
+    }
+  },
+  "controls": [
+    {
+      "control": "Skip link",
+      "where": "header, all pages",
+      "should": "focus moves to #content",
+      "viewport": "1280x800",
+      "steps": "Tab, Enter",
+      "observed": "visible on focus=true, focus on #content=true",
+      "result": "PASS"
+    },
+    {
+      "control": "Nav: Jelajah",
+      "where": "masthead",
+      "should": "goes to #/jelajah",
+      "viewport": "1280x800",
+      "steps": "click nav Jelajah",
+      "observed": "hash=#/jelajah h1=\"Sepuluh indikator, empat kategori\" aria-current=\"Jelajah\"",
+      "result": "PASS"
+    },
+    {
+      "control": "Nav: Bandingkan",
+      "where": "masthead",
+      "should": "goes to #/bandingkan",
+      "viewport": "1280x800",
+      "steps": "click nav Bandingkan",
+      "observed": "hash=#/bandingkan h1=\"Dua indikator, berdampingan\" aria-current=\"Bandingkan\"",
+      "result": "PASS"
+    },
+    {
+      "control": "Nav: Tentang",
+      "where": "masthead",
+      "should": "goes to #/tentang",
+      "viewport": "1280x800",
+      "steps": "click nav Tentang",
+      "observed": "hash=#/tentang h1=\"Tentang Angka Nusantara\" aria-current=\"Tentang\"",
+      "result": "PASS"
+    },
+    {
+      "control": "Nav: Beranda",
+      "where": "masthead",
+      "should": "goes to #/",
+      "viewport": "1280x800",
+      "steps": "click nav Beranda",
+      "observed": "hash=#/ h1=\"Seberapa cepat ekonomi Indonesia tumbuh?\" aria-current=\"Beranda\"",
+      "result": "PASS"
+    },
+    {
+      "control": "Release link",
+      "where": "home releases",
+      "should": "opens the indicator detail",
+      "viewport": "1280x800",
+      "steps": "click first release link",
+      "observed": "hash=#/indikator/ipm h1=\"Seberapa baik kualitas hidup manusia Indonesia?\"",
+      "result": "PASS"
+    },
+    {
+      "control": "Headline strip link",
+      "where": "home",
+      "should": "opens the indicator detail",
+      "viewport": "1280x800",
+      "steps": "click 2nd headline",
+      "observed": "hash=#/indikator/kemiskinan",
+      "result": "PASS"
+    },
+    {
+      "control": "Search \"kemiskinan\"",
+      "where": "jelajah",
+      "should": "shows 1 matching card",
+      "viewport": "1280x800",
+      "steps": "type kemiskinan",
+      "observed": "1 card(s)",
+      "result": "PASS"
+    },
+    {
+      "control": "Search no match",
+      "where": "jelajah",
+      "should": "shows empty state",
+      "viewport": "1280x800",
+      "steps": "type zzz-tidak-ada",
+      "observed": "empty visible=true",
+      "result": "PASS"
+    },
+    {
+      "control": "Sort value-desc",
+      "where": "jelajah",
+      "should": "first card = Kepadatan Penduduk (16.165)",
+      "viewport": "1280x800",
+      "steps": "select value-desc",
+      "observed": "first=\"Kepadatan Penduduk\"",
+      "result": "PASS"
+    },
+    {
+      "control": "Chip Sosial",
+      "where": "jelajah",
+      "should": "shows 2 cards",
+      "viewport": "1280x800",
+      "steps": "click chip Sosial",
+      "observed": "2 card(s)",
+      "result": "PASS"
+    },
+    {
+      "control": "Chip Semua",
+      "where": "jelajah",
+      "should": "shows 10 cards",
+      "viewport": "1280x800",
+      "steps": "click chip Semua",
+      "observed": "10 card(s)",
+      "result": "PASS"
+    },
+    {
+      "control": "Section \"Lihat semua\"",
+      "where": "home Ekonomi",
+      "should": "opens category page with 3 spreads",
+      "viewport": "1280x800",
+      "steps": "click first Lihat semua",
+      "observed": "hash=#/kategori/ekonomi spreads=3",
+      "result": "PASS"
+    },
+    {
+      "control": "Chart toggle → batang",
+      "where": "detail kemiskinan",
+      "should": "shows bar chart, aria-pressed=true",
+      "viewport": "1280x800",
+      "steps": "click Perbandingan (batang)",
+      "observed": "rects=3 pressed=true",
+      "result": "PASS"
+    },
+    {
+      "control": "Chart toggle → garis",
+      "where": "detail kemiskinan",
+      "should": "shows line chart again",
+      "viewport": "1280x800",
+      "steps": "click Tren (garis)",
+      "observed": "path=true pressed=true",
+      "result": "PASS"
+    },
+    {
+      "control": "Detail back link",
+      "where": "detail",
+      "should": "returns to Jelajah",
+      "viewport": "1280x800",
+      "steps": "click Kembali ke Jelajah",
+      "observed": "hash=#/jelajah",
+      "result": "PASS"
+    },
+    {
+      "control": "Compare select B",
+      "where": "bandingkan",
+      "should": "second column becomes IPM",
+      "viewport": "1280x800",
+      "steps": "select IPM in B",
+      "observed": "IPM shown=true",
+      "result": "PASS"
+    },
+    {
+      "control": "Compare swap",
+      "where": "bandingkan",
+      "should": "columns swap order",
+      "viewport": "1280x800",
+      "steps": "click Tukar",
+      "observed": "order=Indeks Pembangunan Manusia | Pertumbuhan Ekonomi",
+      "result": "PASS"
+    },
+    {
+      "control": "Compare swap selects",
+      "where": "bandingkan",
+      "should": "select values swap too",
+      "viewport": "1280x800",
+      "steps": "click Tukar (same step)",
+      "observed": "sel-a=ipm",
+      "result": "PASS"
+    },
+    {
+      "control": "Bad hash",
+      "where": "router",
+      "should": "shows 404 page, not blank",
+      "viewport": "1280x800",
+      "steps": "goto #/tidak-ada",
+      "observed": "h1=\"Halaman tidak ditemukan\"",
+      "result": "PASS"
+    },
+    {
+      "control": "Touch targets ≥44px",
+      "where": "jelajah + nav",
+      "should": "all interactive controls ≥44px tall",
+      "viewport": "1280x800",
+      "steps": "measure bounding boxes",
+      "observed": "min=44px n=9",
+      "result": "PASS"
+    },
+    {
+      "control": "Menu button (mobile)",
+      "where": "masthead 390px",
+      "should": "opens the nav popover",
+      "viewport": "390x844",
+      "steps": "click Menu",
+      "observed": "button visible=true, menu open=true",
+      "result": "PASS"
+    },
+    {
+      "control": "Mobile nav link",
+      "where": "popover menu 390px",
+      "should": "navigates to Jelajah",
+      "viewport": "390x844",
+      "steps": "click Jelajah in menu",
+      "observed": "hash=#/jelajah",
+      "result": "PASS"
+    },
+    {
+      "control": "Search (mobile)",
+      "where": "jelajah 390px",
+      "should": "shows 1 matching card",
+      "viewport": "390x844",
+      "steps": "type ipm",
+      "observed": "1 card(s)",
+      "result": "PASS"
+    },
+    {
+      "control": "Compare swap (mobile)",
+      "where": "bandingkan 390px",
+      "should": "columns swap order",
+      "viewport": "390x844",
+      "steps": "click Tukar",
+      "observed": "order=Tingkat Kemiskinan | Pertumbuhan Ekonomi",
+      "result": "PASS"
+    }
+  ],
+  "responsive": [
+    {
+      "width": 320,
+      "home": {
+        "scrollW": 320,
+        "innerW": 320,
+        "hScroll": false
+      },
+      "detail": {
+        "scrollW": 320,
+        "innerW": 320,
+        "hScroll": false
+      },
+      "errors": []
+    },
+    {
+      "width": 768,
+      "home": {
+        "scrollW": 768,
+        "innerW": 768,
+        "hScroll": false
+      },
+      "detail": {
+        "scrollW": 768,
+        "innerW": 768,
+        "hScroll": false
+      },
+      "errors": []
+    },
+    {
+      "width": 1024,
+      "home": {
+        "scrollW": 1024,
+        "innerW": 1024,
+        "hScroll": false
+      },
+      "detail": {
+        "scrollW": 1024,
+        "innerW": 1024,
+        "hScroll": false
+      },
+      "errors": []
+    },
+    {
+      "width": 1920,
+      "home": {
+        "scrollW": 1920,
+        "innerW": 1920,
+        "hScroll": false
+      },
+      "detail": {
+        "scrollW": 1920,
+        "innerW": 1920,
+        "hScroll": false
+      },
+      "errors": []
+    }
+  ],
+  "touch": [
+    {
+      "el": "A",
+      "h": 47
+    },
+    {
+      "el": "A",
+      "h": 47
+    },
+    {
+      "el": "A",
+      "h": 47
+    },
+    {
+      "el": "A",
+      "h": 47
+    },
+    {
+      "el": "chip",
+      "h": 44
+    },
+    {
+      "el": "chip",
+      "h": 44
+    },
+    {
+      "el": "chip",
+      "h": 44
+    },
+    {
+      "el": "chip",
+      "h": 44
+    },
+    {
+      "el": "chip",
+      "h": 44
+    }
+  ]
+}

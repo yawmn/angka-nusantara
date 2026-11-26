@@ -1,230 +1,153 @@
-// Angka Nusantara — chart builders.
-// Every chart is hand-drawn SVG built from the dataset in data.js: no chart
-// library, no canvas, no network. Functions return SVG strings; views in
-// main.js place them in the page.
+// Angka Nusantara v2 — hand-drawn SVG charts, generated from the embedded data.
+// No chart library. Every chart labels its values on the chart itself (screenshots
+// cannot hover) and answers a named question set by the calling view.
 
-const TEAL = '#0f5c6e';
-const TERRA = '#c84b31';
-const INK = '#182026';
-const MUTED = '#5c6670';
-const GRID = '#ddd6c8';
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
-// Format a number the Indonesian way: 5,03 — comma decimal, dot thousands.
-export function num(value, decimals = 2) {
-  return value.toLocaleString('id-ID', {
+// Indonesian decimal formatting for axis labels.
+function num(v, decimals = 2) {
+  return v.toLocaleString('id-ID', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
 }
 
-// Nice axis ticks for a numeric range.
-function ticks(min, max, count = 4) {
-  if (min === max) return [min];
-  const step = (max - min) / count;
-  const out = [];
-  for (let i = 0; i <= count; i++) out.push(min + step * i);
-  return out;
-}
-
-// A line chart of {year, value} points. Handles negative values and
-// non-consecutive years (e.g. 2020, 2022, 2023, 2024).
-export function lineChart(series, opts = {}) {
-  const w = opts.width || 720;
+// Line chart for a time series. points: [{year, value, label?}].
+// The x axis uses the year (fractional years allowed, e.g. 2024.5 = Sep 2024).
+export function lineChart(points, opts = {}) {
+  const w = opts.width || 760;
   const h = opts.height || 300;
   const padL = 56;
   const padR = 16;
   const padT = 18;
   const padB = 34;
-  const color = opts.color || TEAL;
-  const values = series.map((p) => p.value);
+  const color = opts.color || '#b3352b';
+  const values = points.map((p) => p.value);
   let min = Math.min(...values);
   let max = Math.max(...values);
-  const span = max - min || 1;
+  if (min === max) {
+    min -= 1;
+    max += 1;
+  }
+  const span = max - min;
   min -= span * 0.12;
   max += span * 0.12;
-  const years = series.map((p) => p.year);
-  const xMin = Math.min(...years);
-  const xMax = Math.max(...years);
-  const xRange = xMax - xMin || 1;
-  const x = (year) => padL + ((year - xMin) / xRange) * (w - padL - padR);
+  const years = points.map((p) => p.year);
+  const yMin = Math.min(...years);
+  const yMax = Math.max(...years);
+  const x = (yr) =>
+    padL + ((yr - yMin) / Math.max(yMax - yMin, 0.001)) * (w - padL - padR);
   const y = (v) => padT + (1 - (v - min) / (max - min)) * (h - padT - padB);
-
-  const gridLines = ticks(min, max, 4)
-    .map((t) => {
-      const yy = y(t);
-      return `<line x1="${padL}" y1="${yy}" x2="${w - padR}" y2="${yy}" stroke="${GRID}" stroke-width="1"/><text x="${padL - 8}" y="${yy + 4}" text-anchor="end" font-size="11" fill="${MUTED}">${num(t, 1)}</text>`;
-    })
-    .join('');
-
-  const zeroLine =
-    min < 0 && max > 0
-      ? `<line x1="${padL}" y1="${y(0)}" x2="${w - padR}" y2="${y(0)}" stroke="${INK}" stroke-width="1" stroke-dasharray="3 3"/>`
-      : '';
-
-  const points = series.map((p) => `${x(p.year).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
-  const area =
-    `<polygon points="${padL},${y(min)} ${points} ${x(series[series.length - 1].year).toFixed(1)},${y(min)}" fill="${color}" fill-opacity="0.07"/>`;
-  const line = `<polyline points="${points}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-  const dots = series
-    .map(
-      (p) =>
-        `<circle cx="${x(p.year)}" cy="${y(p.value)}" r="4" fill="#fff" stroke="${color}" stroke-width="2.5"><title>${p.label || p.year}: ${num(p.value)}</title></circle>`,
-    )
-    .join('');
-  const tickYs = ticks(min, max, 4).map((t) => y(t));
-  const labels = series
-    .map((p) => {
-      const lx = Math.min(Math.max(x(p.year), 34), w - 34);
-      const ly = y(p.value);
-      // Value labels sit above their point, unless the point is so high
-      // the label would leave the chart — then it goes below. A label
-      // over the leftmost point can collide with the y-axis tick labels,
-      // so that one shifts right, clear of the tick column, instead.
-      const nearTick =
-        lx - 26 < padL && tickYs.some((ty) => Math.abs(ly - 10 - (ty + 4)) < 12);
-      const above = ly > 30;
-      const labelX = nearTick && above ? padL + 34 : lx;
-      const labelY = above ? ly - 10 : ly + 18;
-      return `<text x="${labelX}" y="${labelY}" text-anchor="middle" font-size="12" font-weight="700" fill="${INK}">${num(p.value)}</text>`;
-    })
-    .join('');
-  const xLabels = series
-    .map(
-      (p) =>
-        `<text x="${x(p.year)}" y="${h - 12}" text-anchor="middle" font-size="11" fill="${MUTED}">${p.label || p.year}</text>`,
-    )
-    .join('');
-
-  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Grafik garis">${gridLines}${zeroLine}${area}${line}${dots}${labels}${xLabels}</svg>`;
+  const gridVals = 4;
+  let g = '';
+  for (let i = 0; i <= gridVals; i++) {
+    const v = min + ((max - min) * i) / gridVals;
+    const yy = y(v);
+    g += `<line x1="${padL}" y1="${yy.toFixed(1)}" x2="${w - padR}" y2="${yy.toFixed(1)}" stroke="#e5ded0" stroke-width="1"/>`;
+    g += `<text x="${padL - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#57534e">${esc(num(v, Math.abs(v) < 10 ? 2 : 0))}</text>`;
+  }
+  const path = points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.year).toFixed(1)},${y(p.value).toFixed(1)}`)
+    .join(' ');
+  let dots = '';
+  points.forEach((p) => {
+    const label = p.label || String(p.year).replace('.5', '');
+    // Value labels sit above the point — unless the point is near the top of
+    // the chart, where the label would collide with the top gridline label;
+    // then the label goes below the point instead.
+    const labelY = y(p.value) - padT < 20 ? y(p.value) + 18 : y(p.value) - 10;
+    dots += `<circle cx="${x(p.year).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="4.5" fill="${color}" stroke="#fffdf8" stroke-width="1.5"/>`;
+    dots += `<text x="${x(p.year).toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="#1c1917">${esc(num(p.value))}</text>`;
+    dots += `<text x="${x(p.year).toFixed(1)}" y="${h - 12}" text-anchor="middle" font-size="11" fill="#57534e">${esc(label)}</text>`;
+  });
+  const unit = opts.unit ? `<text x="${padL}" y="12" font-size="11" fill="#57534e">Satuan: ${esc(opts.unit)}</text>` : '';
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${esc(opts.ariaLabel || 'Grafik garis tren')}">${unit}${g}<path d="${path}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
 }
 
-// A horizontal bar chart of {label, value} items, sorted as given.
+// Horizontal bar chart for comparisons. items: [{label, value}].
 export function barChart(items, opts = {}) {
-  const w = opts.width || 720;
+  const w = opts.width || 760;
   const rowH = opts.rowHeight || 34;
   const labelW = opts.labelWidth || 150;
   const h = items.length * rowH + 34;
-  const color = opts.color || TEAL;
-  const hiColor = opts.highlightColor || TERRA;
+  const color = opts.color || '#b3352b';
   const max = Math.max(...items.map((i) => i.value));
-  const decimals = opts.decimals !== undefined ? opts.decimals : 2;
-  const rows = items
-    .map((item, i) => {
-      const y = 8 + i * rowH;
-      const barW = Math.max(2, ((w - labelW - 90) * item.value) / max);
-      const fill = item.highlight ? hiColor : color;
-      return `<text x="0" y="${y + 15}" font-size="12.5" fill="${INK}">${item.label}</text>` +
-        `<rect x="${labelW}" y="${y}" width="${barW}" height="20" rx="3" fill="${fill}"/>` +
-        `<text x="${labelW + barW + 8}" y="${y + 15}" font-size="12.5" font-weight="700" fill="${INK}">${num(item.value, decimals)}</text>`;
-    })
-    .join('');
-  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Grafik batang">${rows}</svg>`;
+  const decimals = opts.decimals !== undefined ? opts.decimals : max < 10 ? 2 : 0;
+  let rows = '';
+  items.forEach((it, i) => {
+    const y = 14 + i * rowH;
+    const bw = Math.max(2, ((it.value / max) * (w - labelW - 90)).toFixed(1));
+    rows += `<text x="0" y="${y + 13}" font-size="12" fill="#1c1917">${esc(it.label)}</text>`;
+    rows += `<rect x="${labelW}" y="${y}" width="${bw}" height="18" rx="2" fill="${color}"/>`;
+    rows += `<text x="${labelW + Number(bw) + 8}" y="${y + 13}" font-size="12" font-weight="700" fill="#1c1917">${esc(num(it.value, decimals))}</text>`;
+  });
+  const unit = opts.unit ? `<text x="0" y="${h - 6}" font-size="11" fill="#57534e">Satuan: ${esc(opts.unit)}</text>` : '';
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${esc(opts.ariaLabel || 'Grafik batang perbandingan')}">${rows}${unit}</svg>`;
 }
 
-// A tiny sparkline for KPI cards: no axes, just the shape of the series.
-export function sparkline(series, opts = {}) {
-  const w = opts.width || 180;
-  const h = opts.height || 44;
-  const color = opts.color || TEAL;
-  const values = series.map((p) => p.value);
-  let min = Math.min(...values);
-  let max = Math.max(...values);
-  const span = max - min || 1;
-  min -= span * 0.15;
-  max += span * 0.15;
-  const years = series.map((p) => p.year);
-  const xMin = Math.min(...years);
-  const xMax = Math.max(...years);
-  const xRange = xMax - xMin || 1;
-  const x = (year) => 4 + ((year - xMin) / xRange) * (w - 8);
-  const y = (v) => 4 + (1 - (v - min) / (max - min)) * (h - 8);
-  const points = series.map((p) => `${x(p.year).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
-  const last = series[series.length - 1];
-  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${points}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(last.year)}" cy="${y(last.value)}" r="3.5" fill="${color}"/></svg>`;
+// Small sparkline for the home hero. points: [{year, value}].
+export function sparkline(points, opts = {}) {
+  const w = opts.width || 220;
+  const h = opts.height || 56;
+  const color = opts.color || '#b3352b';
+  const values = points.map((p) => p.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = Math.max(max - min, 0.001);
+  const x = (i) => 4 + (i / Math.max(points.length - 1, 1)) * (w - 8);
+  const y = (v) => 6 + (1 - (v - min) / span) * (h - 12);
+  const path = points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`)
+    .join(' ');
+  const last = points[points.length - 1];
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Sparkline tren: nilai terakhir ${esc(num(last.value))}"><path d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(points.length - 1).toFixed(1)}" cy="${y(last.value).toFixed(1)}" r="3.5" fill="${color}"/></svg>`;
 }
 
-// A schematic map of Indonesia — hand-drawn island shapes from a simple
-// lon/lat projection (x = (lon-95)*15, y = (6-lat)*16), not a traced map.
-// Dots mark provinces. In dense Java, dots carry numbers and the legend
-// below the map names them — the standard fix for crowded labels.
-// `num` draws a number inside the dot; `label` draws a text label above it.
-export function indonesiaMap(markers, opts = {}) {
-  const w = 720;
+// Schematic map of Indonesia (NOT to scale, NOT official borders).
+// Shading shows relative population weight per island, darkest = Jawa.
+// Always rendered together with a data table of provinces (the accessible alternative).
+export function indonesiaMap(opts = {}) {
+  const color = opts.color || '#1d4e5f';
+  const w = 760;
   const h = 340;
   const islands = [
-    // Sumatra
-    'M6 8 L28 16 L46 30 L66 52 L88 82 L112 112 L132 138 L152 164 L164 190 L152 198 L128 186 L104 164 L78 136 L52 104 L28 66 L12 36 Z',
-    // Java
-    'M150 200 L180 194 L220 190 L260 192 L295 202 L292 212 L270 222 L230 230 L190 228 L158 216 Z',
-    // Kalimantan
-    'M212 84 L250 56 L300 34 L332 30 L344 60 L340 100 L336 130 L324 158 L296 162 L262 156 L228 142 L210 116 Z',
-    // Sulawesi
-    'M386 76 L410 66 L432 78 L430 96 L438 112 L424 126 L404 138 L392 158 L384 182 L372 186 L364 162 L360 132 L358 100 L368 82 Z',
-    // Papua
-    'M540 116 L580 118 L620 128 L660 134 L692 140 L688 168 L676 200 L660 224 L632 232 L606 218 L584 196 L556 172 L540 146 Z',
-    // Bali, NTB, NTT
-    'M298 232 L312 230 L316 238 L302 240 Z',
-    'M322 234 L338 232 L342 240 L326 242 Z',
-    'M352 238 L380 236 L386 244 L358 246 Z',
-    // Maluku
-    'M484 82 L494 80 L496 90 L486 92 Z',
-    'M494 150 L506 148 L508 158 L496 160 Z',
+    // Sumatera — long diagonal island, north-west.
+    { d: 'M78,58 L118,34 L152,66 L176,128 L168,196 L138,222 L104,186 L76,118 Z', fill: '#c9d8dc', name: 'Sumatera' },
+    // Kalimantan — large central island.
+    { d: 'M292,66 L392,44 L448,84 L452,150 L420,206 L342,214 L292,168 L276,108 Z', fill: '#dbe4e6', name: 'Kalimantan' },
+    // Jawa — long thin island, the most populous.
+    { d: 'M176,238 L428,226 L440,244 L186,258 Z', fill: color, name: 'Jawa' },
+    // Sulawesi — K-shaped island.
+    { d: 'M486,108 L522,92 L540,118 L560,96 L582,128 L556,152 L566,186 L536,196 L516,166 L492,150 Z', fill: '#dbe4e6', name: 'Sulawesi' },
+    // Papua — large eastern island.
+    { d: 'M618,132 L716,118 L752,150 L726,196 L648,202 L612,168 Z', fill: '#e8e2d2', name: 'Papua' },
+    // Bali + Nusa Tenggara — small chain east of Jawa.
+    { d: 'M452,252 L470,248 L474,258 L456,262 Z', fill: '#c9d8dc', name: 'Bali' },
+    { d: 'M486,256 L540,250 L544,260 L490,266 Z', fill: '#dbe4e6', name: 'Nusa Tenggara' },
+    // Maluku — small islands north-east of Sulawesi.
+    { d: 'M560,84 L572,80 L576,92 L562,96 Z', fill: '#e8e2d2', name: 'Maluku' },
   ];
-  const land = islands
-    .map((d) => `<path d="${d}" fill="#dce8dd" stroke="#7d9b8a" stroke-width="1.2" stroke-linejoin="round"/>`)
-    .join('');
-  const ipmColor = (v) => {
-    if (v === undefined || v === null) return TEAL;
-    if (v >= 80) return '#0d3b47';
-    if (v >= 75) return '#1e6476';
-    if (v >= 70) return '#4e92a4';
-    if (v >= 65) return '#9ec5ce';
-    return '#c84b31';
-  };
-  const dots = markers
-    .map((m) => {
-      const numbered = m.num !== undefined;
-      const r = numbered ? 7 : m.size ? 4 + m.size * 8 : 6;
-      const fill = m.ipm !== undefined ? ipmColor(m.ipm) : TERRA;
-      const inner = numbered
-        ? `<text x="${m.x}" y="${m.y + 3.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${m.num}</text>`
-        : '';
-      const label = m.label
-        ? `<text x="${m.x + (m.labelDx || 0)}" y="${m.y - r - 5 + (m.labelDy || 0)}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${INK}">${m.label}</text>`
-        : '';
-      return `<g><circle cx="${m.x}" cy="${m.y}" r="${r}" fill="${fill}" fill-opacity="0.92" stroke="#fff" stroke-width="1.5"><title>${m.name}: ${m.text || ''}</title></circle>${inner}${label}</g>`;
-    })
-    .join('');
-  const compass =
-    `<g><text x="${w - 8}" y="24" text-anchor="end" font-size="15" font-weight="700" fill="${INK}">U</text><text x="${w - 8}" y="${h - 8}" text-anchor="end" font-size="12" fill="#33414a">Peta skematis — bukan peta batas resmi</text></g>`;
-  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Peta skematis Indonesia">${land}${dots}${compass}</svg>`;
+  let shapes = '';
+  islands.forEach((is) => {
+    shapes += `<path d="${is.d}" fill="${is.fill}" stroke="#fffdf8" stroke-width="2" stroke-linejoin="round"/>`;
+  });
+  const labels = [
+    { x: 118, y: 130, text: 'Sumatera', anchor: 'middle' },
+    { x: 364, y: 140, text: 'Kalimantan', anchor: 'middle' },
+    { x: 300, y: 218, text: 'Jawa — 55,93% penduduk', anchor: 'middle', bold: true },
+    { x: 534, y: 220, text: 'Sulawesi', anchor: 'middle' },
+    { x: 682, y: 160, text: 'Papua', anchor: 'middle' },
+    { x: 516, y: 286, text: 'Bali · Nusa Tenggara', anchor: 'middle' },
+  ];
+  let labs = '';
+  labels.forEach((l) => {
+    labs += `<text x="${l.x}" y="${l.y}" text-anchor="${l.anchor}" font-size="${l.bold ? 13 : 12}" font-weight="${l.bold ? 700 : 400}" fill="#1c1917">${esc(l.text)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Peta skematis Indonesia: Jawa menampung 55,93 persen penduduk, Sumatera, Kalimantan, Sulawesi, dan Papua menyusul. Peta ini skematis, bukan skala dan bukan batas resmi.">${shapes}${labs}<text x="8" y="330" font-size="11" fill="#57534e">Peta skematis — bukan skala, bukan batas resmi. Warna gelap = pulau terpadat.</text></svg>`;
 }
-
-// Legend line for numbered map dots: "1 Banten · 2 DKI Jakarta · …".
-export function mapLegend(items) {
-  return items.map((item) => `<strong>${item.num}</strong> ${item.name}`).join(' · ');
-}
-
-// Marker positions on the schematic map above (x, y in the 720x340 box).
-// Java dots are staggered slightly so numbered markers do not touch.
-export const MAP_SPOTS = {
-  'Sumatera Utara': { x: 55, y: 38 },
-  Riau: { x: 96, y: 88 },
-  'Sumatera Selatan': { x: 147, y: 144 },
-  Lampung: { x: 154, y: 182 },
-  Banten: { x: 166, y: 196 },
-  'DKI Jakarta': { x: 178, y: 202 },
-  'Jawa Barat': { x: 190, y: 210 },
-  'Jawa Tengah': { x: 228, y: 206 },
-  'DI Yogyakarta': { x: 234, y: 220 },
-  'Jawa Timur': { x: 264, y: 212 },
-  'Sulawesi Selatan': { x: 366, y: 178 },
-  Bali: { x: 303, y: 234 },
-  'Kalimantan Timur': { x: 331, y: 104 },
-  'Papua Pegunungan': { x: 658, y: 162 },
-  'Papua Tengah': { x: 607, y: 150 },
-  'Kep. Riau': { x: 142, y: 82 },
-};
-
-// Provinces whose dots sit in the crowded Java cluster: they get numbers.
-export const JAVA_CLUSTER = ['Banten', 'DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur'];

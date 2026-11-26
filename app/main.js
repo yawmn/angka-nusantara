@@ -1,503 +1,444 @@
-// Angka Nusantara — router and views.
-// A tiny hash router renders every page from the dataset in data.js.
-// No network, no framework: the whole site is these files under app/.
+// Angka Nusantara v2 — hash router + views.
+// One-way data flow: data.js -> render functions -> #content. No network calls, no API.
+// Every control below is wired to a real behaviour and tested live (see BUILD-NOTES §11).
 
 import { SITE, CATEGORIES, INDICATORS, RELEASES, PROVINCES, categoryOf, indicatorOf, indicatorsIn, fmt } from './data.js';
-import { lineChart, barChart, sparkline, indonesiaMap, mapLegend, MAP_SPOTS, JAVA_CLUSTER, num } from './charts.js';
+import { lineChart, barChart, sparkline, indonesiaMap } from './charts.js';
 
-const app = document.getElementById('app');
-const navLinks = Array.from(document.querySelectorAll('[data-nav]'));
+const content = document.getElementById('content');
+const menuButton = document.querySelector('.menu-button');
+const siteMenu = document.getElementById('site-menu');
 
-function esc(text) {
-  return String(text)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// The big number already carries its unit symbol for percent indicators
+// (latest.display is "5,11%", not "5,11"), while the unit string also
+// starts with "%" ("% per tahun"). Printing both would read "5,11% %
+// per tahun", so drop the leading "%" from the unit in that case only.
+function displayUnit(ind) {
+  const u = ind.unit;
+  return ind.latest.display.trimEnd().endsWith('%') && u.startsWith('%')
+    ? u.slice(1).trimStart()
+    : u;
+}
+
+function catStyle(cat) {
+  return ` style="--cat: ${cat.color}"`;
+}
+
+function sourceLine(ind) {
+  return `<p class="source-line">Sumber: ${esc(ind.source)} <br>Angka terakhir: ${esc(ind.latest.display)} (${ind.latest.year}). ${esc(SITE.mixedYears)}</p>`;
 }
 
 function indicatorCard(ind) {
   const cat = categoryOf(ind.category);
-  return `<article class="card indicator-card">
-    <p class="card-kicker" style="--accent:${cat.accent}">${esc(cat.name)}</p>
+  return `<li class="card"${catStyle(cat)}>
     <h3><a href="#/indikator/${ind.id}">${esc(ind.name)}</a></h3>
-    <p class="card-question">${esc(ind.question)}</p>
-    <p class="card-value">${esc(ind.latest.display)} <span class="card-year">${ind.latest.year}</span></p>
-    <div class="card-spark">${sparkline(ind.series, { color: cat.accent })}</div>
-    <p class="card-meta">${esc(ind.unit)} · ${esc(ind.source.split(',')[0])}</p>
-  </article>`;
+    <p class="num">${esc(ind.latest.display)} <span class="unit">${esc(displayUnit(ind))} · ${ind.latest.year}</span></p>
+    <p>${esc(ind.question)}</p>
+  </li>`;
 }
 
-// Build map markers: crowded spots (Java cluster, Papua pair) get numbers
-// and a legend; the rest get a text label above their dot.
-function buildMapMarkers(entries) {
-  const markers = entries.map((e) => {
-    const spot = MAP_SPOTS[e.name] || { x: 360, y: 160 };
-    const crowded =
-      JAVA_CLUSTER.includes(e.name) || e.name === 'Papua Tengah' || e.name === 'Papua Pegunungan';
-    return { ...spot, name: e.name, size: e.size, ipm: e.ipm, text: e.text, crowded };
-  });
-  const numbered = markers.filter((m) => m.crowded).sort((a, b) => a.x - b.x);
-  numbered.forEach((m, i) => {
-    m.num = i + 1;
-  });
-  const legend = numbered.map((m) => ({ num: m.num, name: m.name }));
-  markers.forEach((m) => {
-    if (!m.crowded) m.label = m.name;
-    delete m.crowded;
-  });
-  return { markers, legend };
+// ---------- Navigation: popover menu only on narrow widths (guide: navbar) ----------
+// Wide layout (>=768px): the menu is an inline row, so the popover attribute is
+// removed — a popover element is hidden by the browser unless it is open.
+// Narrow layout: the attribute stays, and the Menu button toggles it natively.
+const wideQuery = window.matchMedia('(min-width: 768px)');
+function syncMenuLayout() {
+  if (wideQuery.matches) {
+    siteMenu.removeAttribute('popover');
+  } else if (!siteMenu.hasAttribute('popover')) {
+    siteMenu.setAttribute('popover', 'auto');
+  }
 }
+wideQuery.addEventListener('change', syncMenuLayout);
+syncMenuLayout();
+
+function setCurrentNav(route) {
+  document.querySelectorAll('[data-nav]').forEach((a) => {
+    const key = a.getAttribute('data-nav');
+    if (key === route) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+}
+
+// ---------- Views ----------
 
 function renderHome() {
-  const kpis = [
-    { id: 'pertumbuhan-ekonomi', note: 'PDB tumbuh' },
-    { id: 'inflasi', note: 'Harga naik' },
-    { id: 'jumlah-penduduk', note: 'Jiwa' },
-    { id: 'kemiskinan', note: 'Penduduk miskin' },
-    { id: 'pengangguran', note: 'Angkatan kerja' },
-    { id: 'ipm', note: 'Skala 0–100' },
-  ];
-  const kpiCards = kpis
-    .map(({ id, note }) => {
-      const ind = indicatorOf(id);
-      const cat = categoryOf(ind.category);
-      const change = ind.latest.value - ind.previous.value;
-      const arrow = change > 0 ? '▲' : change < 0 ? '▼' : '—';
-      return `<article class="kpi">
-        <p class="kpi-label">${esc(ind.name)}</p>
-        <p class="kpi-value">${esc(ind.latest.display)}</p>
-        <p class="kpi-note">${esc(note)} · ${ind.latest.year} · ${arrow} ${num(Math.abs(change))} dari ${esc(ind.previous.display)} (${ind.previous.year})</p>
-        <div class="kpi-spark">${sparkline(ind.series, { color: cat.accent })}</div>
-        <p><a class="kpi-link" href="#/indikator/${ind.id}">Lihat detail →</a></p>
-      </article>`;
-    })
-    .join('');
-
   const growth = indicatorOf('pertumbuhan-ekonomi');
-  const homeMap = buildMapMarkers(
-    PROVINCES.slice(0, 6).map((p) => ({
-      name: p.name,
-      size: p.pop / 50,
-      text: `${fmt(p.pop)} juta jiwa`,
-    })),
-  );
+  const poverty = indicatorOf('kemiskinan');
+  const ipm = indicatorOf('ipm');
+  const pop = indicatorOf('jumlah-penduduk');
+  const headlines = [growth, poverty, ipm, pop]
+    .map(
+      (ind) =>
+        `<a href="#/indikator/${ind.id}"><span class="num">${esc(ind.latest.display)}</span><span class="lbl">${esc(ind.name)} · ${ind.latest.year}</span></a>`,
+    )
+    .join('');
+  const sections = CATEGORIES.map((cat) => {
+    const items = indicatorsIn(cat.id)
+      .map((ind) => {
+        return `<article class="spread"${catStyle(cat)}>
+        <div>
+          <h3 class="q"><a href="#/indikator/${ind.id}">${esc(ind.question)}</a></h3>
+          <p class="num">${esc(ind.latest.display)} <small>${esc(displayUnit(ind))} · ${ind.latest.year}</small></p>
+          <p>${esc(ind.headline)}</p>
+          <p><span class="change-chip">${esc(ind.change.display)} · ${esc(ind.change.direction)}</span></p>
+        </div>
+        <div>${lineChart(ind.series, { color: cat.color, unit: ind.unit, ariaLabel: `Tren ${ind.name}` })}</div>
+      </article>`;
+      })
+      .join('');
+    return `<section aria-labelledby="cat-${cat.id}">
+      <div class="section-head"${catStyle(cat)}>
+        <h2 id="cat-${cat.id}">${esc(cat.name)}</h2>
+        <a href="#/kategori/${cat.id}">Lihat semua &rarr;</a>
+      </div>
+      <p class="lede">${esc(cat.desc)}</p>
+      ${items}
+    </section>`;
+  }).join('');
   const releases = RELEASES.slice(0, 5)
     .map(
       (r) =>
-        `<li><span class="release-date">${esc(r.date)}</span><a href="#/indikator/${r.indicator}">${esc(r.title)}</a><span class="release-detail">${esc(r.detail)}</span></li>`,
+        `<li><span class="date">${esc(r.date)}</span><div><a href="#/indikator/${r.indicator}">${esc(r.title)}</a><p>${esc(r.detail)}</p></div></li>`,
     )
     .join('');
-
-  app.innerHTML = `
-  <section class="hero">
-    <p class="hero-kicker">Statistik Indonesia · Data resmi ${esc(SITE.publisher)}</p>
-    <h1>Indonesia,<br>dalam angka.</h1>
-    <p class="hero-sub">Sepuluh indikator yang paling sering dicari — pertumbuhan, harga, penduduk, kemiskinan, pekerjaan, dan pembangunan manusia — lengkap dengan sumber dan tahunnya, tanpa satu pun angka karangan.</p>
-    <form class="search" role="search" action="#/jelajah" method="get" onsubmit="return false;">
-      <label for="home-search">Cari indikator</label>
-      <input id="home-search" type="search" placeholder="Cari indikator, mis. inflasi…" autocomplete="off">
-      <button type="button" id="home-search-go">Cari</button>
-    </form>
-    <p class="hero-meta">Diperbarui ${esc(SITE.updated)} · Semua angka dari BPS · Situs ini bekerja luring, tanpa internet</p>
-  </section>
-
-  <section aria-labelledby="kpi-title">
-    <h2 id="kpi-title" class="section-title">Angka utama hari ini</h2>
-    <p class="section-note">Tahun terbaru tiap indikator mengikuti jadwal rilis BPS — kemiskinan dan IPM sudah sampai 2026, sisanya 2025.</p>
-    <div class="kpi-grid">${kpiCards}</div>
-  </section>
-
-  <section aria-labelledby="growth-title" class="panel">
-    <h2 id="growth-title" class="section-title">Ekonomi: pulih, lalu stabil di atas 5%</h2>
-    <p class="panel-text">Pertumbuhan ekonomi Indonesia, 2020–2025. Kontraksi pandemi 2020, pemulihan 2021–2022, lalu empat tahun berturut-turut di atas 5%.</p>
-    ${lineChart(growth.series)}
-    <p class="source-line">${esc(growth.source)}</p>
-    <p><a class="button" href="#/indikator/pertumbuhan-ekonomi">Baca analisis pertumbuhan ekonomi →</a></p>
-  </section>
-
-  <section aria-labelledby="cat-title">
-    <h2 id="cat-title" class="section-title">Jelajahi menurut kategori</h2>
-    <div class="cat-grid">
-      ${CATEGORIES.map((c) => `<a class="cat-card" href="#/kategori/${c.id}" style="--accent:${c.accent}">
-        <h3>${esc(c.name)}</h3><p>${esc(c.desc)}</p>
-        <p class="cat-count">${indicatorsIn(c.id).length} indikator · ${esc(c.short)}</p></a>`).join('')}
+  content.innerHTML = `
+  <section class="hero" aria-labelledby="hero-q">
+    <p class="kicker">Cerita utama · Ekonomi</p>
+    <div class="hero-grid">
+      <div>
+        <h1 class="question" id="hero-q">${esc(growth.question)}</h1>
+        <p class="big-number">${esc(growth.latest.display)} <small>${esc(displayUnit(growth))} · ${growth.latest.year}</small></p>
+        <p><span class="change-chip">${esc(growth.change.display)} dari ${esc(growth.previous.display)} (2024)</span></p>
+        <p class="lede">${esc(growth.headline)} ${esc(growth.lede)}</p>
+        <p><a href="#/indikator/pertumbuhan-ekonomi">Baca cerita lengkapnya &rarr;</a></p>
+      </div>
+      <figure class="spark-wrap">
+        ${sparkline(growth.series, { color: '#8a3324' })}
+        <figcaption>Tren pertumbuhan ekonomi 2020–2025. Terendah −2,07% pada 2020, tertinggi 5,31% pada 2022.</figcaption>
+      </figure>
     </div>
+    <div class="headline-strip" role="list" aria-label="Empat angka utama">${headlines}</div>
   </section>
-
-  <section aria-labelledby="map-title" class="panel">
-    <h2 id="map-title" class="section-title">Di mana penduduk Indonesia tinggal?</h2>
-    <p class="panel-text">Enam provinsi terpadat, 2024. Tiga provinsi di Jawa menampung 46,2% penduduk — lingkaran membesar mengikuti jumlah penduduk. Angka di Jawa: ${mapLegend(homeMap.legend)}.</p>
-    ${indonesiaMap(homeMap.markers)}
-    <p class="source-line">Sumber: BPS, tabel penduduk menurut provinsi 2024. Peta skematis, bukan peta batas resmi.</p>
-    <p><a class="button" href="#/indikator/jumlah-penduduk">Lihat halaman penduduk →</a></p>
+  ${sections}
+  <hr class="rule-strong">
+  <section aria-labelledby="rilis-h">
+    <h2 id="rilis-h">Rilis terbaru BPS</h2>
+    <ul class="release-list">${releases}</ul>
   </section>
-
-  <section aria-labelledby="rel-title">
-    <h2 id="rel-title" class="section-title">Rilis terbaru BPS</h2>
-    <ul class="releases">${releases}</ul>
-    <p><a href="#/tentang">Bagaimana kami memeriksa setiap angka →</a></p>
-  </section>`;
-
-  const input = document.getElementById('home-search');
-  const go = () => {
-    const q = input.value.trim();
-    location.hash = q ? `#/jelajah?q=${encodeURIComponent(q)}` : '#/jelajah';
-  };
-  document.getElementById('home-search-go').addEventListener('click', go);
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') go();
-  });
+  <p class="source-line">Seluruh angka berasal dari BPS. ${esc(SITE.mixedYears)}</p>`;
+  document.title = `${SITE.name} — Statistik Indonesia (BPS)`;
+  setCurrentNav('home');
 }
 
-function indicatorListHTML(list, emptyText) {
-  if (!list.length) return `<p class="empty">${esc(emptyText)}</p>`;
-  return `<div class="card-grid">${list.map(indicatorCard).join('')}</div>`;
-}
-
-function renderBrowse(query) {
-  const q = (query || '').trim().toLowerCase();
-  const chips = CATEGORIES.map(
-    (c) => `<a class="chip" href="#/kategori/${c.id}" style="--accent:${c.accent}">${esc(c.name)}</a>`,
+function renderBrowse() {
+  const options = CATEGORIES.map(
+    (c) => `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="false"${catStyle(c)}>${esc(c.name)}</button>`,
   ).join('');
-  const list = q
-    ? INDICATORS.filter(
-        (i) =>
-          i.name.toLowerCase().includes(q) ||
-          i.question.toLowerCase().includes(q) ||
-          categoryOf(i.category).name.toLowerCase().includes(q),
-      )
-    : INDICATORS;
-  app.innerHTML = `
-  <section>
-    <p class="breadcrumb"><a href="#/">Beranda</a> / Jelajahi</p>
-    <h1>Jelajahi semua indikator</h1>
-    <p class="lede">Sepuluh indikator, empat kategori. Setiap angka menyebut sumber dan tahunnya.</p>
-    <form class="search" role="search" onsubmit="return false;">
-      <label for="browse-search">Cari indikator</label>
-      <input id="browse-search" type="search" value="${esc(query || '')}" placeholder="Cari indikator, mis. inflasi…" autocomplete="off">
-      <button type="button" id="browse-search-go">Cari</button>
-    </form>
-    <p class="chips">${chips}</p>
-    ${indicatorListHTML(list, 'Tidak ada indikator yang cocok dengan pencarian itu.')}
-  </section>`;
-  const input = document.getElementById('browse-search');
-  const go = () => {
-    location.hash = `#/jelajah?q=${encodeURIComponent(input.value.trim())}`;
-  };
-  document.getElementById('browse-search-go').addEventListener('click', go);
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') go();
+  content.innerHTML = `
+  <p class="kicker">Jelajah</p>
+  <h1 id="browse-h">Sepuluh indikator, empat kategori</h1>
+  <p class="lede">Cari berdasarkan nama atau pertanyaan, saring per kategori, atau urutkan berdasarkan nilai terbaru.</p>
+  <div class="toolbar">
+    <div class="field field-search">
+      <label for="q">Cari indikator</label>
+      <input type="search" id="q" placeholder="Misalnya: kemiskinan, inflasi, penduduk" autocomplete="off">
+    </div>
+    <div class="field field-sort">
+      <label for="sort">Urutkan</label>
+      <select id="sort">
+        <option value="name">Nama A–Z</option>
+        <option value="value-desc">Nilai terbaru (besar–kecil)</option>
+        <option value="year-desc">Tahun terbaru</option>
+      </select>
+    </div>
+  </div>
+  <div class="chips" role="group" aria-label="Saring berdasarkan kategori">
+    <button type="button" class="chip" data-cat="all" aria-pressed="true">Semua</button>
+    ${options}
+  </div>
+  <ul class="card-grid" id="results" aria-live="polite"></ul>
+  <div class="empty-state" id="empty" hidden>
+    <p><strong>Tidak ada indikator yang cocok.</strong></p>
+    <p>Coba kata kunci lain, atau pilih kategori “Semua”.</p>
+  </div>
+  <p class="source-line">Seluruh angka berasal dari BPS. ${esc(SITE.mixedYears)}</p>`;
+  document.title = `Jelajah — ${SITE.name}`;
+  setCurrentNav('jelajah');
+
+  const q = document.getElementById('q');
+  const sort = document.getElementById('sort');
+  const results = document.getElementById('results');
+  const empty = document.getElementById('empty');
+  let activeCat = 'all';
+
+  function apply() {
+    const needle = q.value.trim().toLowerCase();
+    let list = INDICATORS.filter((ind) => {
+      const inCat = activeCat === 'all' || ind.category === activeCat;
+      const inText =
+        !needle ||
+        ind.name.toLowerCase().includes(needle) ||
+        ind.question.toLowerCase().includes(needle) ||
+        (ind.keywords || '').toLowerCase().includes(needle) ||
+        categoryOf(ind.category).name.toLowerCase().includes(needle);
+      return inCat && inText;
+    });
+    if (sort.value === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'id'));
+    if (sort.value === 'value-desc') list.sort((a, b) => b.latest.value - a.latest.value);
+    if (sort.value === 'year-desc')
+      list.sort((a, b) => b.latest.year - a.latest.year || a.name.localeCompare(b.name, 'id'));
+    results.innerHTML = list.map(indicatorCard).join('');
+    empty.hidden = list.length > 0;
+  }
+  q.addEventListener('input', apply);
+  sort.addEventListener('change', apply);
+  document.querySelectorAll('.chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false'));
+      chip.setAttribute('aria-pressed', 'true');
+      activeCat = chip.getAttribute('data-cat');
+      apply();
+    });
   });
-  input.addEventListener('input', () => {
-    const value = input.value.trim().toLowerCase();
-    const filtered = INDICATORS.filter(
-      (i) =>
-        i.name.toLowerCase().includes(value) ||
-        i.question.toLowerCase().includes(value) ||
-        categoryOf(i.category).name.toLowerCase().includes(value),
-    );
-    const grid = app.querySelector('.card-grid, .empty');
-    if (grid) grid.outerHTML = indicatorListHTML(filtered, 'Tidak ada indikator yang cocok dengan pencarian itu.');
-  });
+  apply();
 }
 
-function renderCategory(categoryId) {
-  const cat = categoryOf(categoryId);
+function renderCategory(id) {
+  const cat = categoryOf(id);
   if (!cat) return renderNotFound();
-  const list = indicatorsIn(categoryId);
-  app.innerHTML = `
-  <section>
-    <p class="breadcrumb"><a href="#/">Beranda</a> / <a href="#/jelajah">Jelajahi</a> / ${esc(cat.name)}</p>
-    <h1>${esc(cat.name)}</h1>
-    <p class="lede">${esc(cat.desc)}</p>
-    ${indicatorListHTML(list, 'Belum ada indikator di kategori ini.')}
-    <p class="back-link"><a href="#/jelajah">← Semua kategori</a></p>
-  </section>`;
+  const items = indicatorsIn(id)
+    .map(
+      (ind) =>
+        `<article class="spread"${catStyle(cat)}>
+        <div>
+          <h3 class="q"><a href="#/indikator/${ind.id}">${esc(ind.question)}</a></h3>
+          <p class="num">${esc(ind.latest.display)} <small>${esc(displayUnit(ind))} · ${ind.latest.year}</small></p>
+          <p>${esc(ind.headline)}</p>
+          <p><span class="change-chip">${esc(ind.change.display)} · ${esc(ind.change.direction)}</span></p>
+        </div>
+        <div>${lineChart(ind.series, { color: cat.color, unit: ind.unit, ariaLabel: `Tren ${ind.name}` })}</div>
+      </article>`,
+    )
+    .join('');
+  content.innerHTML = `
+  <p class="kicker">${esc(cat.kicker)}</p>
+  <h1 id="cat-h">${esc(cat.name)}</h1>
+  <p class="lede">${esc(cat.desc)}</p>
+  ${items}
+  <p class="source-line">Seluruh angka berasal dari BPS. ${esc(SITE.mixedYears)}</p>`;
+  document.title = `${cat.name} — ${SITE.name}`;
+  setCurrentNav('jelajah');
 }
 
-function renderDetail(indicatorId) {
-  const ind = indicatorOf(indicatorId);
+function factsTable(ind) {
+  const rows = ind.facts
+    .map(
+      (f) =>
+        `<tr><th scope="row">${esc(f.k)}</th><td data-label="Nilai">${esc(f.v)}</td></tr>`,
+    )
+    .join('');
+  return `<div class="table-wrapper" tabindex="0" role="region" aria-labelledby="fakta-cap">
+    <table>
+      <caption id="fakta-cap">Fakta kunci — ${esc(ind.name)}</caption>
+      <thead><tr><th scope="col">Fakta</th><th scope="col">Nilai</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>`;
+}
+
+function renderDetail(id) {
+  const ind = indicatorOf(id);
   if (!ind) return renderNotFound();
   const cat = categoryOf(ind.category);
-  const idx = INDICATORS.findIndex((i) => i.id === ind.id);
-  const prev = INDICATORS[(idx - 1 + INDICATORS.length) % INDICATORS.length];
-  const next = INDICATORS[(idx + 1) % INDICATORS.length];
-  const change = ind.latest.value - ind.previous.value;
-  const changeText =
-    ind.changeNote ||
-    (ind.id === 'jumlah-penduduk' || ind.id === 'pdb-per-kapita'
-      ? `naik ${num(Math.abs(change))} dari ${esc(ind.previous.display)} (${ind.previous.year})`
-      : change > 0
-        ? `naik ${num(Math.abs(change))} poin dari ${esc(ind.previous.display)} (${ind.previous.year})`
-        : change < 0
-          ? `turun ${num(Math.abs(change))} poin dari ${esc(ind.previous.display)} (${ind.previous.year})`
-          : `sama dengan ${esc(ind.previous.display)} (${ind.previous.year})`);
-
-  let mapBlock = '';
-  if (ind.map) {
-    let entries = [];
-    let mapNote = '';
-    if (ind.id === 'ipm') {
-      const ipmByProvince = {
-        'DKI Jakarta': 84.15,
-        'DI Yogyakarta': 81.62,
-        'Kep. Riau': 79.89,
-        'Kalimantan Timur': 78.79,
-        Bali: 78.63,
-        'Papua Tengah': 60.25,
-        'Papua Pegunungan': 54.43,
-      };
-      entries = Object.entries(ipmByProvince).map(([name, v]) => ({
-        name,
-        ipm: v,
-        size: 0.5,
-        text: `IPM ${num(v)}`,
-      }));
-      mapNote = 'IPM provinsi 2024, BPS. Warna gelap = IPM lebih tinggi; merah = terendah.';
-    } else {
-      entries = PROVINCES.slice(0, 8).map((p) => ({
-        name: p.name,
-        size: p.pop / 50,
-        text: `${fmt(p.pop)} juta jiwa (${fmt(p.share)}%)`,
-      }));
-      mapNote = 'Sumber: BPS, tabel penduduk menurut provinsi 2024.';
-    }
-    const built = buildMapMarkers(entries);
-    const legendLine = built.legend.length
-      ? `<p class="source-line">Nomor pada peta: ${mapLegend(built.legend)}.</p>`
-      : '';
-    mapBlock = `<section class="panel" aria-labelledby="map-title">
-      <h2 id="map-title" class="section-title">Peta: ${ind.id === 'ipm' ? 'IPM menurut provinsi' : 'sebaran penduduk menurut provinsi'}</h2>
-      <div class="map-svg">${indonesiaMap(built.markers)}</div>
-      ${legendLine}
-      <p class="source-line">${mapNote}</p>
-    </section>`;
-  }
-
-  const barsPanel = `<section class="panel" aria-labelledby="bars-title">
-      <h2 id="bars-title" class="section-title">${esc(ind.bars.title)}</h2>
-      ${barChart(ind.bars.items, { color: cat.accent, rowHeight: 20, decimals: ind.id === 'kepadatan-penduduk' ? 0 : 2 })}
-      <p class="source-line">${esc(ind.source)}</p>
-    </section>`;
-
-  // Top of the page, kept compact: big number + trend chart in one row,
-  // then map + bar chart in the next row — all four visuals visible at once.
-  const vizRow = mapBlock
-    ? `<div class="detail-viz">${mapBlock}${barsPanel}</div>`
-    : barsPanel;
-
-  app.innerHTML = `
-  <article class="detail-page">
-    <p class="breadcrumb"><a href="#/">Beranda</a> / <a href="#/kategori/${cat.id}">${esc(cat.name)}</a> / ${esc(ind.name)}</p>
-    <p class="detail-kicker" style="--accent:${cat.accent}">${esc(cat.name)}</p>
-    <h1>${esc(ind.question)}</h1>
-    <p class="lede">${esc(ind.headline)}</p>
-
-    <div class="detail-top">
-      <div class="big-number">
-        <p class="big-value">${esc(ind.latest.display)}</p>
-        <p class="big-label">${esc(ind.name)} · ${ind.latest.year} · ${esc(ind.unit)}</p>
-        <p class="big-change">${changeText}</p>
+  const mapBlock = ind.map
+    ? `<section class="chart-block" aria-labelledby="peta-h">
+      <h3 id="peta-h">Di mana angkanya tinggal</h3>
+      <p class="hint">Peta skematis Indonesia. Angka rinci per provinsi ada pada tabel di bawah grafik.</p>
+      <div class="chart-box">${indonesiaMap({ color: cat.color })}</div>
+    </section>
+    <section class="chart-block" aria-labelledby="prov-h">
+      <h3 id="prov-h">Sepuluh provinsi terbesar, 2024</h3>
+      <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="prov-cap">
+        <table>
+          <caption id="prov-cap">Penduduk menurut provinsi, 2024 (juta jiwa)</caption>
+          <thead><tr><th scope="col">Provinsi</th><th scope="col">Penduduk</th><th scope="col">Pangsa</th></tr></thead>
+          <tbody>${PROVINCES.map(
+            (p) =>
+              `<tr><th scope="row">${esc(p.name)}</th><td data-label="Penduduk">${esc(fmt(p.pop))} juta</td><td data-label="Pangsa">${esc(fmt(p.share))}%</td></tr>`,
+          ).join('')}</tbody>
+        </table>
       </div>
-
-      <section class="panel" aria-labelledby="trend-title">
-        <h2 id="trend-title" class="section-title">Tren: ${esc(ind.name)}</h2>
-        ${lineChart(ind.series, { color: cat.accent, height: 130 })}
-        <p class="source-line">${esc(ind.seriesNote)} ${esc(ind.source)}</p>
-      </section>
+      <p class="source-line">Sumber: BPS, tabel jumlah penduduk menurut provinsi 2024. Pangsa = penduduk provinsi dibagi total nasional 2024 (281,6 juta jiwa).</p>
+    </section>`
+    : '';
+  content.innerHTML = `
+  <article class="detail-head"${catStyle(cat)}>
+    <p class="kicker">${esc(cat.name)} · ${esc(ind.unit)}</p>
+    <h1 id="detail-h">${esc(ind.question)}</h1>
+    <p class="num">${esc(ind.latest.display)} <small>${esc(displayUnit(ind))} · ${ind.latest.year}</small></p>
+    <p><span class="change-chip">${esc(ind.change.display)} · ${esc(ind.change.direction)} dari ${esc(ind.previous.display)} (${ind.previous.year})</span></p>
+    <p class="lede">${esc(ind.headline)} ${esc(ind.lede)}</p>
+  </article>
+  <section class="chart-block" aria-labelledby="tren-h">
+    <h3 id="tren-h">Tren: ${esc(ind.seriesNote)}</h3>
+    <div class="chart-toggle" role="group" aria-label="Pilih jenis grafik">
+      <button type="button" class="toggle-btn" id="btn-line" aria-pressed="true">Tren (garis)</button>
+      <button type="button" class="toggle-btn" id="btn-bar" aria-pressed="false">Perbandingan (batang)</button>
     </div>
+    <div class="chart-box" id="chart-box"></div>
+    <p class="hint" id="chart-hint"></p>
+  </section>
+  ${mapBlock}
+  <section class="chart-block" aria-labelledby="fakta-h">
+    <h3 id="fakta-h">Fakta kunci</h3>
+    ${factsTable(ind)}
+  </section>
+  <section aria-labelledby="baca-h">
+    <h3 id="baca-h">Cara membaca angka ini</h3>
+    <p>${esc(ind.read)}</p>
+  </section>
+  ${sourceLine(ind)}
+  <p><a href="#/jelajah">&larr; Kembali ke Jelajah</a> &middot; <a href="#/bandingkan">Bandingkan dengan indikator lain &rarr;</a></p>`;
+  document.title = `${ind.name} — ${SITE.name}`;
+  setCurrentNav('jelajah');
 
-    ${vizRow}
-
-    <section class="panel" aria-labelledby="facts-title">
-      <h2 id="facts-title" class="section-title">Angka-angka penting</h2>
-      <dl class="facts">
-        ${ind.facts.map((f) => `<div><dt>${esc(f.k)}</dt><dd>${esc(f.v)}</dd></div>`).join('')}
-      </dl>
-    </section>
-
-    <section aria-labelledby="read-title">
-      <h2 id="read-title" class="section-title">Cara membaca angka ini</h2>
-      <p class="body-text">${esc(ind.read)}</p>
-      <p class="source-line">Sumber: ${esc(ind.source)}</p>
-    </section>
-
-    <nav class="prev-next" aria-label="Indikator lain">
-      <a href="#/indikator/${prev.id}">← ${esc(prev.name)}</a>
-      <a href="#/indikator/${next.id}">${esc(next.name)} →</a>
-    </nav>
-  </article>`;
+  const box = document.getElementById('chart-box');
+  const hint = document.getElementById('chart-hint');
+  const btnLine = document.getElementById('btn-line');
+  const btnBar = document.getElementById('btn-bar');
+  function showLine() {
+    box.innerHTML = lineChart(ind.series, { color: cat.color, unit: ind.unit, ariaLabel: `Tren ${ind.name}` });
+    hint.textContent = ind.seriesNote;
+    btnLine.setAttribute('aria-pressed', 'true');
+    btnBar.setAttribute('aria-pressed', 'false');
+  }
+  function showBar() {
+    box.innerHTML = barChart(ind.bars.items, { color: cat.color, unit: ind.bars.unit, ariaLabel: ind.bars.title });
+    hint.textContent = `${ind.bars.title} (${ind.bars.unit}).`;
+    btnBar.setAttribute('aria-pressed', 'true');
+    btnLine.setAttribute('aria-pressed', 'false');
+  }
+  btnLine.addEventListener('click', showLine);
+  btnBar.addEventListener('click', showBar);
+  showLine();
 }
 
 function renderCompare() {
-  const options = INDICATORS.map((i) => `<option value="${i.id}">${esc(i.name)} (${i.latest.year})</option>`).join('');
-  const ipmBars = [
-    { label: 'DKI Jakarta', value: 84.15 },
-    { label: 'DI Yogyakarta', value: 81.62 },
-    { label: 'Kep. Riau', value: 79.89 },
-    { label: 'Kalimantan Timur', value: 78.79 },
-    { label: 'Bali', value: 78.63 },
-    { label: 'Papua Barat', value: 67.69 },
-    { label: 'Papua Tengah', value: 60.25 },
-    { label: 'Papua Pegunungan', value: 54.43 },
-  ];
-  app.innerHTML = `
-  <section>
-    <p class="breadcrumb"><a href="#/">Beranda</a> / Bandingkan</p>
-    <h1>Bandingkan dua indikator</h1>
-    <p class="lede">Pilih dua indikator dan lihat angka terbarunya berdampingan — lengkap dengan tren masing-masing.</p>
-    <div class="compare-picks">
-      <label>A <select id="pick-a">${options}</select></label>
-      <label>B <select id="pick-b">${options}</select></label>
+  const options = INDICATORS.map(
+    (ind) => `<option value="${ind.id}">${esc(ind.name)} — ${esc(ind.latest.display)} (${ind.latest.year})</option>`,
+  ).join('');
+  content.innerHTML = `
+  <p class="kicker">Bandingkan</p>
+  <h1 id="banding-h">Dua indikator, berdampingan</h1>
+  <p class="lede">Pilih dua indikator untuk melihat angka terbaru, tren, dan fakta kuncinya berdampingan. Angka dibandingkan apa adanya — satuannya berbeda, jadi bacalah satuannya.</p>
+  <form class="compare-form" id="compare-form">
+    <div class="field">
+      <label for="sel-a">Indikator pertama</label>
+      <select id="sel-a">${options}</select>
     </div>
-    <div class="compare-grid" id="compare-grid"></div>
+    <button type="button" class="swap-btn" id="swap" aria-label="Tukar kedua indikator">⇄ Tukar</button>
+    <div class="field">
+      <label for="sel-b">Indikator kedua</label>
+      <select id="sel-b">${options}</select>
+    </div>
+  </form>
+  <div class="compare-grid" id="compare-out" aria-live="polite"></div>
+  <p class="source-line">Seluruh angka berasal dari BPS. ${esc(SITE.mixedYears)}</p>`;
+  document.title = `Bandingkan — ${SITE.name}`;
+  setCurrentNav('bandingkan');
 
-    <section class="panel" aria-labelledby="prov-title">
-      <h2 id="prov-title" class="section-title">Provinsi terpadat, 2024</h2>
-      <p class="panel-text">Klik tajuk kolom untuk mengurutkan.</p>
-      <table class="data-table" id="prov-table">
-        <thead><tr>
-          <th><button type="button" data-sort="name">Provinsi</button></th>
-          <th><button type="button" data-sort="pop">Penduduk (juta)</button></th>
-          <th><button type="button" data-sort="share">Pangsa (%)</button></th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-      <p class="source-line">Sumber: BPS, tabel penduduk menurut provinsi 2024.</p>
-    </section>
-
-    <section class="panel" aria-labelledby="ipm-title">
-      <h2 id="ipm-title" class="section-title">Jurang IPM antarprovinsi, 2024</h2>
-      <p class="panel-text">Delapan provinsi terpilih — dari DKI Jakarta (84,15) hingga Papua Pegunungan (54,43). Jaraknya hampir 30 poin.</p>
-      ${barChart(ipmBars, { color: '#365314', highlightColor: '#c84b31' })}
-      <p class="source-line">Sumber: BPS, IPM menurut provinsi 2024.</p>
-    </section>
-  </section>`;
-
-  const pickA = document.getElementById('pick-a');
-  const pickB = document.getElementById('pick-b');
-  pickA.value = 'pertumbuhan-ekonomi';
-  pickB.value = 'inflasi';
-
-  const renderPair = () => {
-    const a = indicatorOf(pickA.value);
-    const b = indicatorOf(pickB.value);
-    const card = (ind) => {
-      const cat = categoryOf(ind.category);
-      return `<article class="card compare-card">
-        <p class="card-kicker" style="--accent:${cat.accent}">${esc(cat.name)}</p>
-        <h3><a href="#/indikator/${ind.id}">${esc(ind.name)}</a></h3>
-        <p class="card-value">${esc(ind.latest.display)} <span class="card-year">${ind.latest.year}</span></p>
-        <p class="card-meta">${esc(ind.unit)}</p>
-        <div class="compare-chart">${lineChart(ind.series, { color: cat.accent, height: 150 })}</div>
-        <p class="card-question">${esc(ind.headline)}</p>
-      </article>`;
-    };
-    document.getElementById('compare-grid').innerHTML = card(a) + card(b);
-  };
-  pickA.addEventListener('change', renderPair);
-  pickB.addEventListener('change', renderPair);
-  renderPair();
-
-  const tbody = document.querySelector('#prov-table tbody');
-  let sortKey = 'pop';
-  let sortDir = -1;
-  const renderTable = () => {
-    const rows = [...PROVINCES].sort((x, y) => {
-      if (sortKey === 'name') return sortDir * x.name.localeCompare(y.name, 'id');
-      return sortDir * (x[sortKey] - y[sortKey]);
-    });
-    tbody.innerHTML = rows
-      .map((p) => `<tr><td>${esc(p.name)}</td><td>${fmt(p.pop)}</td><td>${fmt(p.share)}</td></tr>`)
-      .join('');
-  };
-  document.querySelectorAll('#prov-table button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const key = btn.dataset.sort;
-      if (sortKey === key) sortDir *= -1;
-      else {
-        sortKey = key;
-        sortDir = key === 'name' ? 1 : -1;
-      }
-      renderTable();
-    });
+  const selA = document.getElementById('sel-a');
+  const selB = document.getElementById('sel-b');
+  const out = document.getElementById('compare-out');
+  selA.value = 'pertumbuhan-ekonomi';
+  selB.value = 'kemiskinan';
+  function col(ind) {
+    const cat = categoryOf(ind.category);
+    return `<article class="compare-col card"${catStyle(cat)}>
+      <h3><a href="#/indikator/${ind.id}">${esc(ind.name)}</a></h3>
+      <p class="num">${esc(ind.latest.display)} <small>${esc(displayUnit(ind))} · ${ind.latest.year}</small></p>
+      <p><span class="change-chip">${esc(ind.change.display)} · ${esc(ind.change.direction)}</span></p>
+      <p>${esc(ind.headline)}</p>
+      ${lineChart(ind.series, { color: cat.color, unit: ind.unit, ariaLabel: `Tren ${ind.name}` })}
+      <p class="source-line">${esc(ind.source)}</p>
+    </article>`;
+  }
+  function render() {
+    out.innerHTML = col(indicatorOf(selA.value)) + col(indicatorOf(selB.value));
+  }
+  selA.addEventListener('change', render);
+  selB.addEventListener('change', render);
+  document.getElementById('swap').addEventListener('click', () => {
+    const tmp = selA.value;
+    selA.value = selB.value;
+    selB.value = tmp;
+    render();
   });
-  renderTable();
+  document.getElementById('compare-form').addEventListener('submit', (e) => e.preventDefault());
+  render();
 }
 
 function renderAbout() {
-  app.innerHTML = `
-  <section>
-    <p class="breadcrumb"><a href="#/">Beranda</a> / Tentang</p>
-    <h1>Tentang Angka Nusantara</h1>
-    <p class="lede">Situs ini menjawab satu pertanyaan sederhana: bagaimana keadaan Indonesia, menurut angka resminya sendiri?</p>
-
-    <h2 class="section-title">Dari mana angkanya?</h2>
-    <p class="body-text">Semua angka di situs ini berasal dari Badan Pusat Statistik (BPS) — Berita Resmi Statistik dan publikasi Statistik Indonesia. Setiap halaman indikator menyebut sumber dan tahunnya. Tidak ada angka yang kami karang, perkirakan sendiri, atau ambil dari media sosial.</p>
-
-    <h2 class="section-title">Bagaimana kami memeriksa angka?</h2>
-    <ul class="body-list">
-      <li>Setiap angka dilacak ke rilis BPS: tanggal rilis, nilai, dan satuannya dicocokkan.</li>
-      <li>Deret waktu hanya memuat tahun yang benar-benar dirilis BPS. Tahun yang tidak kami temukan rilisnya tidak kami isi — grafik melompati tahun itu, bukan mengarangnya.</li>
-      <li>Angka terbaru selalu memakai rilis terbaru yang tersedia pada ${esc(SITE.updated)}.</li>
-      <li>Peta di situs ini adalah peta skematis yang kami gambar sendiri — ia menunjukkan letak relatif pulau dan provinsi, bukan batas wilayah resmi.</li>
-    </ul>
-
-    <h2 class="section-title">Apa yang tidak dilakukan situs ini?</h2>
-    <ul class="body-list">
-      <li>Tidak mengambil data dari internet saat dibuka: seluruh isi sudah ada di dalam berkas situs ini, sehingga ia tetap bekerja luring.</li>
-      <li>Tidak meniru tampilan, teks, atau merek situs statistik mana pun. Desain, tulisan, dan grafik di sini kami buat sendiri.</li>
-      <li>Tidak memprediksi masa depan. Semua grafik menunjukkan masa lalu dan masa kini yang sudah dirilis.</li>
-    </ul>
-
-    <h2 class="section-title">Cara mengutip</h2>
-    <p class="body-text">Contoh: “Tingkat kemiskinan Indonesia 8,07% pada Maret 2026 (BPS, Berita Resmi Statistik 5 Agustus 2026), dikutip dari Angka Nusantara, diakses ${esc(SITE.updated)}.” Selalu cantumkan BPS sebagai sumber aslinya.</p>
-
-    <h2 class="section-title">Keterbatasan</h2>
-    <p class="body-text">Situs ini memuat sepuluh indikator yang paling sering dicari, bukan seluruh statistik Indonesia. Untuk data lengkap — termasuk data kabupaten/kota, harga komoditas, dan survei — kunjungi publikasi resmi BPS. Angka dapat direvisi BPS pada rilis berikutnya; halaman ini diperbarui mengikuti rilis terbaru.</p>
-    <p class="back-link"><a href="#/">← Kembali ke beranda</a></p>
-  </section>`;
+  content.innerHTML = `
+  <p class="kicker">Tentang</p>
+  <h1 id="tentang-h">Tentang Angka Nusantara</h1>
+  <p class="lede">Angka Nusantara adalah majalah data kecil tentang Indonesia: sepuluh indikator yang paling sering dicari, masing-masing dengan pertanyaan, tren, perbandingan, dan sumbernya.</p>
+  <h2>Dari mana angkanya?</h2>
+  <p>Seluruh angka berasal dari Badan Pusat Statistik (BPS) — Berita Resmi Statistik, Statistik Indonesia, dan tabel resmi BPS. Setiap halaman indikator menyebut sumber dan tahunnya. Tidak ada angka yang dikarang, diperkirakan, atau disimulasikan di situs ini.</p>
+  <h2>Mengapa tahunnya berbeda-beda?</h2>
+  <p>${esc(SITE.mixedYears)} BPS merilis tiap indikator pada jadwalnya sendiri: PDB dan inflasi di awal tahun, kemiskinan pada Maret dan September, IPM pada November. Situs ini menampilkan angka terbaru yang sudah dirilis untuk tiap indikator, dan menuliskan tahunnya di samping setiap angka.</p>
+  <h2>Bagaimana angka turunan dihitung?</h2>
+  <p>Perubahan antar tahun dihitung sebagai selisih angka terbaru dikurangi angka sebelumnya (misalnya 5,11% − 5,03% = +0,08 poin). Pangsa provinsi dihitung sebagai penduduk provinsi dibagi total nasional 2024 (281,6 juta jiwa) dikali 100. Rumus dan angka masukannya dicatat di ledger data situs ini.</p>
+  <h2>Apakah situs ini bekerja luring?</h2>
+  <p>Ya. Semua berkas — halaman, gaya, data, dan grafik — dimuat dari perangkat Anda sendiri. Tidak ada permintaan jaringan saat situs dibuka.</p>
+  <h2>Peta</h2>
+  <p>Peta di situs ini adalah peta skematis, bukan peta batas resmi dan bukan skala. Ia menunjukkan letak relatif pulau-pulau; angka pastinya ada pada tabel provinsi.</p>
+  <p class="source-line">Sumber data: Badan Pusat Statistik (BPS), bps.go.id. Edisi: ${esc(SITE.edition)}.</p>`;
+  document.title = `Tentang — ${SITE.name}`;
+  setCurrentNav('tentang');
 }
 
 function renderNotFound() {
-  app.innerHTML = `
-  <section>
-    <h1>Halaman tidak ditemukan</h1>
-    <p class="lede">Alamat itu tidak ada di situs ini. Mungkin indikatornya belum kami tulis.</p>
-    <p><a class="button" href="#/jelajah">Jelajahi semua indikator →</a></p>
-  </section>`;
+  content.innerHTML = `
+  <div class="not-found">
+    <p class="num">404</p>
+    <h1 id="nf-h">Halaman tidak ditemukan</h1>
+    <p class="lede">Tautan yang Anda buka tidak mengarah ke halaman mana pun di situs ini.</p>
+    <p><a href="#/">Kembali ke Beranda</a> &middot; <a href="#/jelajah">Jelajah indikator</a></p>
+  </div>`;
+  document.title = `Tidak ditemukan — ${SITE.name}`;
+  setCurrentNav('');
 }
+
+// ---------- Router ----------
 
 function route() {
-  const hash = location.hash || '#/';
-  const [path, queryString] = hash.slice(2).split('?');
-  const parts = path.split('/').filter(Boolean);
-  const query = new URLSearchParams(queryString || '');
-  const navKey =
-    parts[0] === 'indikator' || parts[0] === 'kategori' ? 'jelajah' : parts[0] || '';
-  navLinks.forEach((a) => {
-    const href = a.getAttribute('href') || '';
-    a.classList.toggle('active', href === `#/${navKey}` || (parts.length === 0 && href === '#/'));
-  });
-
-  if (parts.length === 0) renderHome();
-  else if (parts[0] === 'jelajah') renderBrowse(query.get('q') || '');
-  else if (parts[0] === 'kategori') renderCategory(parts[1]);
-  else if (parts[0] === 'indikator') renderDetail(parts[1]);
-  else if (parts[0] === 'bandingkan') renderCompare();
-  else if (parts[0] === 'tentang') renderAbout();
-  else renderNotFound();
-
-  const titles = {
-    '': 'Angka Nusantara — Statistik Indonesia',
-    jelajah: 'Jelajahi — Angka Nusantara',
-    bandingkan: 'Bandingkan — Angka Nusantara',
-    tentang: 'Tentang — Angka Nusantara',
-  };
-  document.title = titles[parts[0]] || 'Angka Nusantara — Statistik Indonesia';
-  window.scrollTo(0, 0);
+  const hash = window.location.hash || '#/';
+  const parts = hash.replace(/^#\//, '').split('/').filter(Boolean);
+  const [page, param] = parts;
+  if (!page) return renderHome();
+  if (page === 'jelajah') return renderBrowse();
+  if (page === 'kategori') return renderCategory(param);
+  if (page === 'indikator') return renderDetail(param);
+  if (page === 'bandingkan') return renderCompare();
+  if (page === 'tentang') return renderAbout();
+  return renderNotFound();
 }
 
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => {
+  route();
+  window.scrollTo(0, 0);
+  const h = content.querySelector('h1');
+  if (h) h.setAttribute('tabindex', '-1');
+});
+
 route();
